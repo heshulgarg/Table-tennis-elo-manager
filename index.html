@@ -44,9 +44,15 @@ footer{max-width:1000px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 <section id="matches" class="hidden">
 <div class="card"><h2>Record a match</h2><div class="grid">
 <div class="field"><label for="playerA">Player 1</label><select id="playerA"></select></div><div class="field"><label for="playerB">Player 2</label><select id="playerB"></select></div>
-<div class="field"><label for="format">Match format</label><select id="format"><option value="3">Best of 5 sets (first to 3)</option><option value="4">Best of 7 sets (first to 4)</option><option value="2">Best of 3 sets (first to 2)</option></select></div>
+<div class="field"><label for="format">Match format</label><select id="format">
+<option value="3">Best of 5 sets (first to 3 sets)</option>
+<option value="4">Best of 7 sets (first to 4 sets)</option>
+<option value="2">Best of 3 sets (first to 2 sets)</option>
+<option value="points-5">First to 5 points</option>
+<option value="points-7">First to 7 points</option>
+</select></div>
 <div class="field"><label for="kfactor">Rating K-factor</label><select id="kfactor"><option value="32">32 – standard</option><option value="24">24 – stable</option><option value="40">40 – faster changes</option></select></div>
-</div><div class="notice">Enter each set's score from Player 1's perspective. A set must be won by at least 2 points (e.g. 11–9 or 12–10).</div>
+</div><div class="notice" id="scoreNotice">Enter each set's score from Player 1's perspective. The first player to reach 11 points wins that set immediately; 11–10 is valid.</div>
 <div id="sets"></div><div class="btnrow"><button class="btn" id="addSet">+ Add set</button><button class="btn primary" id="saveMatch">Save match & update ratings</button></div><p id="matchError" class="muted"></p></div>
 </section>
 <section id="players" class="hidden">
@@ -61,7 +67,7 @@ footer{max-width:1000px;margin:auto;padding:0 16px 30px;color:var(--muted);font-
 <div class="btnrow"><button class="btn primary" id="connectCloud">Connect / sync cloud league</button><button class="btn" id="disconnectCloud">Use this device only</button></div><p id="cloudStatus" class="muted"></p>
 </div>
 <div class="card admin-only hidden" id="backupCard"><h2>Admin backup & restore</h2><p class="muted">Only the administrator can export or import league data. Import replaces the current league data and syncs it to the cloud.</p><div class="btnrow"><button class="btn" id="exportData">Export backup</button><label class="btn" style="display:inline-block">Import backup<input id="importData" type="file" accept="application/json" style="display:none"></label></div></div>
-<div class="card"><h2>Rating rules</h2><p class="muted">Expected score = 1 ÷ (1 + 10<sup>(opponent rating − own rating)/400</sup>). The winner gains and loser loses the same number of points. A small capped margin multiplier uses the set-score margin; it never changes who won. New players start at 1000 by default. K-factor controls rating volatility.</p></div>
+<div class="card"><h2>Rating rules</h2><p class="muted">Expected score = 1 ÷ (1 + 10<sup>(opponent rating − own rating)/400</sup>). The winner gains and loser loses the same number of points. A small capped margin multiplier is used for set-based matches; it never changes who won. Point-race matches use the standard K-factor without a margin multiplier. New players start at 1000 by default. K-factor controls rating volatility.</p></div>
 </section>
 </main><footer>Table Tennis League · Install from your browser menu using “Add to Home screen”. Shared syncing requires your own Supabase project and internet access.</footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -78,31 +84,93 @@ function render(){
  $('totalPlayers').textContent=state.players.length;$('totalMatches').textContent=state.matches.length;$('topRating').textContent=sorted.length?Math.round(sorted[0].rating):'—';
  const opts=state.players.map(p=>`<option value="${p.id}">${esc(p.name)} (${Math.round(p.rating)})</option>`).join('');$('playerA').innerHTML=opts;$('playerB').innerHTML=opts;
  $('playerList').innerHTML=state.players.length?state.players.map(p=>{let s=stats(p);return `<div class="match"><b>${esc(p.name)}</b> · ${Math.round(p.rating)} rating <span class="muted">· ${s.w} wins / ${s.l} losses · ${s.pct}% win rate</span></div>`}).join(''):'<p class="muted">No players added yet.</p>';
- $('historyList').innerHTML=state.matches.length?[...state.matches].reverse().map(m=>`<div class="match"><b>${esc(m.aName)} ${m.setsA}–${m.setsB} ${esc(m.bName)}</b><div class="muted">${m.score} · ${new Date(m.date).toLocaleString()} · Rating: ${m.delta>0?'+':''}${m.delta} to winner</div></div>`).join(''):'<p class="muted">No matches recorded yet.</p>';
+ $('historyList').innerHTML=state.matches.length?[...state.matches].reverse().map(m=>{
+   const line=m.mode==='points'?`${esc(m.aName)} ${m.scoreA}–${m.scoreB} ${esc(m.bName)} · First to ${m.target} points`:`${esc(m.aName)} ${m.setsA}–${m.setsB} ${esc(m.bName)}`;
+   return `<div class="match"><b>${line}</b><div class="muted">${esc(m.score||'')} · ${new Date(m.date).toLocaleString()} · Rating: ${m.delta>0?'+':''}${m.delta} to winner</div>${isAdmin?`<div class="btnrow"><button class="btn undo-match" data-match-id="${esc(m.id)}" type="button">Undo this match</button></div>`:''}</div>`;
+ }).join(''):'<p class="muted">No matches recorded yet.</p>';
+ $('historyList').querySelectorAll('.undo-match').forEach(button=>button.addEventListener('click',()=>undoMatch(button.dataset.matchId)));
  saveLocal();
 }
-function addSet(a='',b=''){let d=document.createElement('div');d.className='grid setrow';d.style.marginBottom='8px';d.innerHTML=`<div class="field"><label>Player 1 points</label><input class="sa" type="number" min="0" max="99" value="${a}" placeholder="11"></div><div class="field"><label>Player 2 points</label><input class="sb" type="number" min="0" max="99" value="${b}" placeholder="8"></div>`;$('sets').appendChild(d)}
+async function undoMatch(matchId){
+ if(!isAdmin){alert('Only the administrator can undo a match.');return;}
+ const index=state.matches.findIndex(m=>m.id===matchId);
+ if(index<0){alert('This match could not be found. Refresh the league and try again.');return;}
+ const match=state.matches[index];
+ const winner=state.players.find(p=>p.id===match.winner);
+ const loser=state.players.find(p=>p.id===(match.winner===match.a?match.b:match.a));
+ if(!winner||!loser||!Number.isFinite(Number(match.delta))){alert('Cannot safely undo this match because its player or rating information is missing.');return;}
+ const matchLabel=match.mode==='points'?`${match.aName} ${match.scoreA}–${match.scoreB} ${match.bName}`:`${match.aName} ${match.setsA}–${match.setsB} ${match.bName}`;
+ if(!confirm(`Undo this match?\n\n${matchLabel}\n\n${winner.name}'s rating will decrease by ${match.delta}, and ${loser.name}'s rating will increase by ${match.delta}. The match will be removed from history.`))return;
+ const previousState=JSON.parse(JSON.stringify(state));
+ winner.rating-=Number(match.delta);
+ loser.rating+=Number(match.delta);
+ state.matches.splice(index,1);
+ render();
+ try{
+   if(cloud)await syncCloud();
+   alert('Match successfully undone. Ratings, leaderboard and match history have been updated.');
+ }catch(error){
+   state=previousState;render();
+   alert('Could not sync the undo to the shared league. The change has been rolled back on this device. Please check your connection and try again.\n\n'+error.message);
+ }
+}
+function addSet(a='',b=''){let d=document.createElement('div');d.className='grid setrow';d.style.marginBottom='8px';d.innerHTML=`<div class="field"><label class="scoreALabel">Player 1 points</label><input class="sa" type="number" min="0" max="99" value="${a}" placeholder="11"></div><div class="field"><label class="scoreBLabel">Player 2 points</label><input class="sb" type="number" min="0" max="99" value="${b}" placeholder="8"></div>`;$('sets').appendChild(d)}
+function updateFormatUI(){
+ const pointsMode=$('format').value.startsWith('points-'),target=pointsMode?+$('format').value.split('-')[1]:11;
+ $('addSet').classList.toggle('hidden',pointsMode);
+ $('scoreNotice').textContent=pointsMode?`Enter the final points. The first player to reach ${target} wins immediately; ${target}–${target-1} is a valid win.`:'Enter each set score from Player 1’s perspective. The first player to reach 11 points wins that set immediately; 11–10 is valid. The match ends as soon as a player wins the required number of sets.';
+ $('sets').innerHTML='';addSet();
+ const row=$('sets').querySelector('.setrow');
+ if(pointsMode){row.querySelector('.scoreALabel').textContent='Player 1 final points';row.querySelector('.scoreBLabel').textContent='Player 2 final points';row.querySelector('.sa').placeholder=String(target);row.querySelector('.sb').placeholder=String(target-1);}
+}
 function expected(ra,rb){return 1/(1+Math.pow(10,(rb-ra)/400))}
 function eloDelta(winnerRating,loserRating,k,mult){return Math.round(k*(1-expected(winnerRating,loserRating))*mult)}
 function validateSets(){
- let rows=[...document.querySelectorAll('.setrow')],a=0,b=0,score=[];
- for(let r of rows){let x=r.querySelector('.sa').value,y=r.querySelector('.sb').value;if(x===''&&y==='')continue;if(x===''||y==='')throw Error('Complete both scores for every set entered.');x=+x;y=+y;if(x===y||Math.min(x,y)<0)throw Error('A set cannot be tied.');let high=Math.max(x,y),low=Math.min(x,y);if(high<11||high-low<2)throw Error('Each set must reach at least 11 points and be won by 2.');if(x>y)a++;else b++;score.push(x+'–'+y)}
- let need=+$('format').value;if(!score.length)throw Error('Enter at least one set score.');if(a!==need&&b!==need)throw Error(`The match is incomplete. One player must win ${need} sets.`);if(a>need||b>need)throw Error('Remove sets after the match was already decided.');return {a,b,score:score.join(', '),need}
+ const format=$('format').value,rows=[...document.querySelectorAll('.setrow')];
+ if(format.startsWith('points-')){
+   const target=+format.split('-')[1],r=rows[0],xv=r?.querySelector('.sa').value,yv=r?.querySelector('.sb').value;
+   if(xv===''||yv==='')throw Error('Enter both players’ final point scores.');
+   const x=+xv,y=+yv;
+   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0)throw Error('Enter valid non-negative whole-number scores.');
+   if((x===target&&y<target)||(y===target&&x<target)){
+     return {mode:'points',a:x,b:y,target,score:x+'–'+y};
+   }
+   throw Error(`The first player to reach ${target} points wins immediately. Enter a final score where one player has exactly ${target} and the other has fewer points.`);
+ }
+ let a=0,b=0,score=[];
+ for(let r of rows){
+   let xv=r.querySelector('.sa').value,yv=r.querySelector('.sb').value;
+   if(xv===''&&yv==='')continue;
+   if(xv===''||yv==='')throw Error('Complete both scores for every set entered.');
+   let x=+xv,y=+yv;
+   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0)throw Error('Enter valid non-negative whole-number set scores.');
+   if(!((x===11&&y<11)||(y===11&&x<11)))throw Error('A set ends immediately when a player reaches 11. Valid examples: 11–0, 11–9 or 11–10.');
+   if(x>y)a++;else b++;
+   score.push(x+'–'+y);
+ }
+ let need=+format;
+ if(!score.length)throw Error('Enter at least one set score.');
+ if(a!==need&&b!==need)throw Error(`The match is incomplete. One player must win ${need} sets.`);
+ if(a>need||b>need)throw Error('Remove sets after the match was already decided.');
+ return {mode:'sets',a,b,score:score.join(', '),need};
 }
-$('addSet').onclick=()=>{if(document.querySelectorAll('.setrow').length<7)addSet()};
+$('format').addEventListener('change',updateFormatUI);
+$('addSet').onclick=()=>{if(!$('format').value.startsWith('points-')&&document.querySelectorAll('.setrow').length<7)addSet()};
 $('saveMatch').onclick=async()=>{
  $('matchError').textContent='';if(!isAdmin){$('matchError').textContent='Only the administrator can record matches.';return;}
  try{
  let aid=$('playerA').value,bid=$('playerB').value;if(!aid||!bid||aid===bid)throw Error('Choose two different players.');
  let a=state.players.find(p=>p.id===aid),b=state.players.find(p=>p.id===bid);if(!a||!b)throw Error('Add both players first.');
  let result=validateSets(),aWon=result.a>result.b,winner=aWon?a:b,loser=aWon?b:a;
- let margin=Math.abs(result.a-result.b),setsTotal=result.a+result.b;
- // Capped margin-of-victory multiplier; set dominance matters modestly, not raw point totals.
- let mult=Math.min(1.25,1+0.08*(margin/setsTotal));
+ let mult=1;
+ if(result.mode==='sets'){
+   let margin=Math.abs(result.a-result.b),setsTotal=result.a+result.b;
+   mult=Math.min(1.25,1+0.08*(margin/setsTotal));
+ }
  let k=+$('kfactor').value,delta=eloDelta(winner.rating,loser.rating,k,mult);
  winner.rating+=delta;loser.rating-=delta;
- let m={id:crypto.randomUUID(),a:aid,b:bid,aName:a.name,bName:b.name,setsA:result.a,setsB:result.b,score:result.score,winner:winner.id,delta,date:new Date().toISOString()};
- state.matches.push(m);render();if(cloud)await syncCloud();$('sets').innerHTML='';addSet();alert(`Match saved! ${winner.name} wins. ${winner.name} +${delta}, ${loser.name} −${delta}.`);document.querySelector('[data-tab="dashboard"]').click();
+ let m={id:crypto.randomUUID(),a:aid,b:bid,aName:a.name,bName:b.name,mode:result.mode,setsA:result.mode==='sets'?result.a:0,setsB:result.mode==='sets'?result.b:0,scoreA:result.mode==='points'?result.a:null,scoreB:result.mode==='points'?result.b:null,target:result.mode==='points'?result.target:null,score:result.score,winner:winner.id,delta,date:new Date().toISOString()};
+ state.matches.push(m);render();if(cloud)await syncCloud();updateFormatUI();alert(`Match saved! ${winner.name} wins. ${winner.name} +${delta}, ${loser.name} −${delta}.`);document.querySelector('[data-tab="dashboard"]').click();
  }catch(e){$('matchError').textContent=e.message}
 };
 $('addPlayer').onclick=async()=>{if(!isAdmin){$('playerError').textContent='Only the administrator can add players.';return;}let name=$('newName').value.trim(),rating=+$('newRating').value;if(!name){$('playerError').textContent='Enter a player name.';return}if(state.players.some(p=>p.name.toLowerCase()===name.toLowerCase())){$('playerError').textContent='That player name already exists.';return}if(!Number.isFinite(rating)||rating<100||rating>3000){$('playerError').textContent='Choose a starting rating from 100 to 3000.';return}state.players.push({id:crypto.randomUUID(),name,rating});$('newName').value='';$('playerError').textContent='Player added.';render();if(cloud)await syncCloud()};
@@ -131,6 +199,6 @@ $('connectCloud').onclick=async()=>{try{await connectCloud();}catch(e){$('cloudS
 $('adminLogin').onclick=async()=>{try{if(!cloud)await connectCloud();if(!cloud)throw Error('Connect to the league first.');let email=$('adminEmail').value.trim(),password=$('adminPassword').value;if(!email||!password)throw Error('Enter your administrator email and password.');let {data,error}=await cloud.auth.signInWithPassword({email,password});if(error)throw error;if(data.user.id!==adminUserId){await cloud.auth.signOut();setRole(false);throw Error('This account is not the configured league administrator.');}setRole(true);const {data:existing,error:readErr}=await cloud.from('league_state').select('payload').eq('league_code',league).maybeSingle();if(readErr)throw readErr;if(!existing?.payload){await syncCloud();}else{state=existing.payload;render();}$('authStatus').textContent='Logged in as administrator.';$('cloudStatus').textContent='Administrator login successful.';}catch(e){$('authStatus').textContent='Login failed: '+e.message;}};
 $('adminLogout').onclick=async()=>{if(cloud)await cloud.auth.signOut();setRole(false);$('authStatus').textContent='Logged out. Viewer access only.';};
 $('disconnectCloud').onclick=()=>{if(cloud)cloud.auth.signOut();cloud=null;league='LOCAL';adminUserId='';setRole(false);loadLocal();render();$('cloudStatus').textContent='Disconnected from shared league.';$('cloudNotice').textContent='Not connected. Connect to the shared league to view current ratings.';};
-async function boot(){let c;try{c=JSON.parse(localStorage.getItem('ttCloudConfig'))}catch{}if(c){$('supabaseUrl').value=c.url||'';$('supabaseKey').value=c.key||'';$('leagueCode').value=c.code||'';$('adminUserId').value=c.adminId||'';try{await connectCloud();}catch(e){$('cloudStatus').textContent='Saved setup needs attention: '+e.message;}}else{loadLocal();render();setRole(false);} $('sets').innerHTML='';addSet();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});}
+async function boot(){let c;try{c=JSON.parse(localStorage.getItem('ttCloudConfig'))}catch{}if(c){$('supabaseUrl').value=c.url||'';$('supabaseKey').value=c.key||'';$('leagueCode').value=c.code||'';$('adminUserId').value=c.adminId||'';try{await connectCloud();}catch(e){$('cloudStatus').textContent='Saved setup needs attention: '+e.message;}}else{loadLocal();render();setRole(false);}updateFormatUI();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});}
 boot();
 </script></body></html>
