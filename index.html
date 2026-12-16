@@ -1,204 +1,250 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#102a43"><title>Table Tennis League</title>
-<link rel="manifest" href="manifest.webmanifest">
-<style>
-:root{--navy:#102a43;--blue:#176b87;--bg:#f3f6fa;--card:#fff;--ink:#172b4d;--muted:#62748a;--line:#e2e8f0;--green:#16845b;--red:#c2414b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
-header{background:var(--navy);color:#fff;padding:20px max(18px,calc((100% - 1000px)/2));}
-header h1{margin:0;font-size:23px}header p{margin:4px 0 0;color:#cbd5e1;font-size:13px}
-main{max-width:1000px;margin:auto;padding:16px}
-nav{display:flex;gap:8px;overflow:auto;margin-bottom:16px}
-nav button,.btn{border:0;border-radius:10px;padding:11px 14px;background:#e1eaf2;color:var(--navy);font-weight:650;cursor:pointer;white-space:nowrap}
-nav button.active,.primary{background:var(--blue);color:white}
-.card{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px #102a4308}
-h2{font-size:18px;margin:0 0 13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-label{display:block;font-size:13px;color:var(--muted);margin:0 0 5px}
-input,select{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:var(--ink);font:inherit}
-.field{margin-bottom:12px}.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-button:disabled{opacity:.45;cursor:not-allowed}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--muted);font-weight:650}
-.rank{font-weight:750;color:var(--blue)}.positive{color:var(--green)}.negative{color:var(--red)}
-.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#f4f8fb;border-radius:11px;padding:12px}.stat b{display:block;font-size:22px}.stat span{font-size:12px;color:var(--muted)}
-.hidden{display:none!important}.muted{color:var(--muted);font-size:13px}.notice{padding:11px;border-radius:10px;background:#eef6fa;color:#28546b;font-size:13px;margin-bottom:12px}
-.match{padding:11px 0;border-bottom:1px solid var(--line)}.match:last-child{border:0}
-footer{max-width:1000px;margin:auto;padding:0 16px 30px;color:var(--muted);font-size:12px}
-@media(max-width:620px){.grid{grid-template-columns:1fr}.statgrid{grid-template-columns:repeat(3,1fr)}main{padding:12px}.card{padding:14px}th,td{padding:9px 5px;font-size:13px}}
-</style></head>
-<body>
-<header><h1>🏓 Table Tennis League</h1><p>Your friends. Your matches. One shared leaderboard.</p></header>
-<main>
-<div id="cloudNotice" class="notice">Viewer mode: connect to the shared league to see the leaderboard. Only the league administrator can change data.</div>
-<div class="card" id="accountCard"><h2>League access</h2><p id="roleStatus" class="muted">Not connected yet. Enter the shared league details in League setup below.</p>
-<div class="grid" id="loginFields"><div class="field"><label for="adminEmail">Administrator email</label><input id="adminEmail" type="email" autocomplete="username" placeholder="Your admin email"></div><div class="field"><label for="adminPassword">Administrator password</label><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Your password"></div></div>
-<div class="btnrow"><button class="btn primary" id="adminLogin">Admin login</button><button class="btn" id="adminLogout">Log out</button></div><p id="authStatus" class="muted">Friends do not need to log in; they can view the league.</p></div>
-<nav>
-<button class="active" data-tab="dashboard">Leaderboard</button><button class="admin-only hidden" data-tab="matches">Record match</button><button class="admin-only hidden" data-tab="players">Players</button><button data-tab="history">History</button><button data-tab="settings">League setup</button>
-</nav>
-<section id="dashboard">
-<div class="card"><h2>League overview</h2><div class="statgrid"><div class="stat"><b id="totalPlayers">0</b><span>Players</span></div><div class="stat"><b id="totalMatches">0</b><span>Matches</span></div><div class="stat"><b id="topRating">—</b><span>Top rating</span></div></div></div>
-<div class="card"><h2>🏆 Current leaderboard</h2><div style="overflow:auto"><table><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>W–L</th><th>Win %</th></tr></thead><tbody id="leaderboard"></tbody></table></div><p class="muted">Ratings update automatically after each recorded match.</p></div>
-</section>
-<section id="matches" class="hidden">
-<div class="card"><h2>Record a match</h2><div class="grid">
-<div class="field"><label for="playerA">Player 1</label><select id="playerA"></select></div><div class="field"><label for="playerB">Player 2</label><select id="playerB"></select></div>
-<div class="field"><label for="format">Match format</label><select id="format">
-<option value="3">Best of 5 sets (first to 3 sets)</option>
-<option value="4">Best of 7 sets (first to 4 sets)</option>
-<option value="2">Best of 3 sets (first to 2 sets)</option>
-<option value="points-5">First to 5 points</option>
-<option value="points-7">First to 7 points</option>
-</select></div>
-<div class="field"><label for="kfactor">Rating K-factor</label><select id="kfactor"><option value="32">32 – standard</option><option value="24">24 – stable</option><option value="40">40 – faster changes</option></select></div>
-</div><div class="notice" id="scoreNotice">Enter each set's score from Player 1's perspective. The first player to reach 11 points wins that set immediately; 11–10 is valid.</div>
-<div id="sets"></div><div class="btnrow"><button class="btn" id="addSet">+ Add set</button><button class="btn primary" id="saveMatch">Save match & update ratings</button></div><p id="matchError" class="muted"></p></div>
-</section>
-<section id="players" class="hidden">
-<div class="card"><h2>Add a player</h2><div class="grid"><div class="field"><label for="newName">Player name</label><input id="newName" maxlength="32" placeholder="e.g. Rahul"></div><div class="field"><label for="newRating">Starting rating</label><input id="newRating" type="number" min="100" max="3000" value="1000"></div></div><button class="btn primary" id="addPlayer">Add player</button><p id="playerError" class="muted"></p></div>
-<div class="card"><h2>Player statistics</h2><div id="playerList"></div></div>
-</section>
-<section id="history" class="hidden"><div class="card"><h2>Match history</h2><div id="historyList"></div></div></section>
-<section id="settings" class="hidden">
-<div class="card"><h2>Shared league setup</h2><p class="muted">Enter the same project details on every device. Friends only need these public connection details; only your administrator account can make changes.</p>
-<div class="field"><label for="supabaseUrl">Supabase project URL</label><input id="supabaseUrl" placeholder="https://your-project.supabase.co"></div><div class="field"><label for="supabaseKey">Supabase anon/public key</label><input id="supabaseKey" placeholder="eyJ..."></div>
-<div class="field"><label for="leagueCode">League code</label><input id="leagueCode" placeholder="e.g. PEHOWA-TT-01"></div><div class="field"><label for="adminUserId">Administrator user ID (UUID)</label><input id="adminUserId" placeholder="Copy the admin user UUID from Supabase"></div>
-<div class="btnrow"><button class="btn primary" id="connectCloud">Connect / sync cloud league</button><button class="btn" id="disconnectCloud">Use this device only</button></div><p id="cloudStatus" class="muted"></p>
-</div>
-<div class="card admin-only hidden" id="backupCard"><h2>Admin backup & restore</h2><p class="muted">Only the administrator can export or import league data. Import replaces the current league data and syncs it to the cloud.</p><div class="btnrow"><button class="btn" id="exportData">Export backup</button><label class="btn" style="display:inline-block">Import backup<input id="importData" type="file" accept="application/json" style="display:none"></label></div></div>
-<div class="card"><h2>Rating rules</h2><p class="muted">Expected score = 1 ÷ (1 + 10<sup>(opponent rating − own rating)/400</sup>). The winner gains and loser loses the same number of points. A small capped margin multiplier is used for set-based matches; it never changes who won. Point-race matches use the standard K-factor without a margin multiplier. New players start at 1000 by default. K-factor controls rating volatility.</p></div>
-</section>
-</main><footer>Table Tennis League · Install from your browser menu using “Add to Home screen”. Shared syncing requires your own Supabase project and internet access.</footer>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Global Table Tennis League</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#172554}
+header{background:#102a43;color:white;padding:22px;text-align:center}
+main{max-width:850px;margin:30px auto;padding:16px}
+.card{background:white;padding:22px;border-radius:12px;margin-bottom:18px;box-shadow:0 3px 12px #00000010}
+input,textarea,button{width:100%;padding:12px;margin:7px 0;border:1px solid #cbd5e1;border-radius:7px;font-size:15px}
+button{background:#176b87;color:white;border:0;font-weight:bold;cursor:pointer}
+button:hover{background:#12566e}
+.secondary{background:#475569}
+.hidden{display:none}
+.league{padding:14px;border:1px solid #dbeafe;border-radius:8px;margin:10px 0}
+.small{color:#64748b;font-size:13px}
+#message{white-space:pre-wrap;margin:10px 0;color:#b45309}
+</style>
+</head>
+<body>
+<header>
+<h1>🏓 Global Table Tennis League</h1>
+<p>Create leagues. Invite players. Compete worldwide.</p>
+</header>
+
+<main>
+<div id="message"></div>
+
+<section id="authSection" class="card">
+<h2>Welcome</h2>
+<p class="small">Sign in or create your account to continue.</p>
+<input id="email" type="email" placeholder="Email address">
+<input id="password" type="password" placeholder="Password">
+<button id="signupBtn">Create account</button>
+<button id="loginBtn" class="secondary">Log in</button>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<h2>Your account</h2>
+<p id="userEmail"></p>
+<button id="logoutBtn" class="secondary">Log out</button>
+</div>
+
+<div class="card">
+<h2>Create a new league</h2>
+<input id="leagueName" placeholder="League name">
+<textarea id="leagueDescription" placeholder="Description (optional)" rows="3"></textarea>
+<button id="createLeagueBtn">Create league</button>
+<p class="small">New leagues are private by default.</p>
+</div>
+
+<div class="card">
+<h2>Your leagues</h2>
+<div id="leagueList">Loading leagues...</div>
+<button id="refreshBtn" class="secondary">Refresh leagues</button>
+</div>
+</section>
+</main>
+
 <script>
-const $=id=>document.getElementById(id);
-let state={players:[],matches:[]},cloud=null,league='LOCAL',adminUserId='',isAdmin=false,authSubscription=null;
-const saveLocal=()=>localStorage.setItem('ttLeague:'+league,JSON.stringify(state));
-const loadLocal=()=>{try{state=JSON.parse(localStorage.getItem('ttLeague:'+league))||{players:[],matches:[]}}catch{state={players:[],matches:[]}}};
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function stats(p){let ms=state.matches.filter(m=>m.a===p.id||m.b===p.id),w=ms.filter(m=>m.winner===p.id).length;return {played:ms.length,w,l:ms.length-w,pct:ms.length?Math.round(w/ms.length*100):0}}
-function setRole(admin){isAdmin=!!admin;document.querySelectorAll('.admin-only').forEach(el=>el.classList.toggle('hidden',!isAdmin));$('loginFields').classList.toggle('hidden',isAdmin);$('adminLogin').classList.toggle('hidden',isAdmin);$('adminLogout').classList.toggle('hidden',!isAdmin);$('roleStatus').textContent=isAdmin?'Administrator access enabled. You can manage players and record matches.':'Viewer access. You can see ratings, leaderboard and match history, but cannot change league data.'; if(!isAdmin && ['matches','players'].includes(document.querySelector('nav button.active')?.dataset.tab))document.querySelector('[data-tab=dashboard]').click();}
-function render(){
- const sorted=[...state.players].sort((a,b)=>b.rating-a.rating),tbody=$('leaderboard');tbody.innerHTML=sorted.length?sorted.map((p,i)=>{let s=stats(p);return `<tr><td class="rank">${i+1}</td><td><b>${esc(p.name)}</b></td><td><b>${Math.round(p.rating)}</b></td><td>${s.w}–${s.l}</td><td>${s.pct}%</td></tr>`}).join(''):'<tr><td colspan="5" class="muted">Add players to start your league.</td></tr>';
- $('totalPlayers').textContent=state.players.length;$('totalMatches').textContent=state.matches.length;$('topRating').textContent=sorted.length?Math.round(sorted[0].rating):'—';
- const opts=state.players.map(p=>`<option value="${p.id}">${esc(p.name)} (${Math.round(p.rating)})</option>`).join('');$('playerA').innerHTML=opts;$('playerB').innerHTML=opts;
- $('playerList').innerHTML=state.players.length?state.players.map(p=>{let s=stats(p);return `<div class="match"><b>${esc(p.name)}</b> · ${Math.round(p.rating)} rating <span class="muted">· ${s.w} wins / ${s.l} losses · ${s.pct}% win rate</span></div>`}).join(''):'<p class="muted">No players added yet.</p>';
- $('historyList').innerHTML=state.matches.length?[...state.matches].reverse().map(m=>{
-   const line=m.mode==='points'?`${esc(m.aName)} ${m.scoreA}–${m.scoreB} ${esc(m.bName)} · First to ${m.target} points`:`${esc(m.aName)} ${m.setsA}–${m.setsB} ${esc(m.bName)}`;
-   return `<div class="match"><b>${line}</b><div class="muted">${esc(m.score||'')} · ${new Date(m.date).toLocaleString()} · Rating: ${m.delta>0?'+':''}${m.delta} to winner</div>${isAdmin?`<div class="btnrow"><button class="btn undo-match" data-match-id="${esc(m.id)}" type="button">Undo this match</button></div>`:''}</div>`;
- }).join(''):'<p class="muted">No matches recorded yet.</p>';
- $('historyList').querySelectorAll('.undo-match').forEach(button=>button.addEventListener('click',()=>undoMatch(button.dataset.matchId)));
- saveLocal();
+const SUPABASE_URL = "PASTE_YOUR_PROJECT_URL_HERE";
+const SUPABASE_ANON_KEY = "PASTE_YOUR_PUBLISHABLE_OR_ANON_KEY_HERE";
+
+const message = document.getElementById("message");
+
+function showMessage(text) {
+  message.textContent = text;
 }
-async function undoMatch(matchId){
- if(!isAdmin){alert('Only the administrator can undo a match.');return;}
- const index=state.matches.findIndex(m=>m.id===matchId);
- if(index<0){alert('This match could not be found. Refresh the league and try again.');return;}
- const match=state.matches[index];
- const winner=state.players.find(p=>p.id===match.winner);
- const loser=state.players.find(p=>p.id===(match.winner===match.a?match.b:match.a));
- if(!winner||!loser||!Number.isFinite(Number(match.delta))){alert('Cannot safely undo this match because its player or rating information is missing.');return;}
- const matchLabel=match.mode==='points'?`${match.aName} ${match.scoreA}–${match.scoreB} ${match.bName}`:`${match.aName} ${match.setsA}–${match.setsB} ${match.bName}`;
- if(!confirm(`Undo this match?\n\n${matchLabel}\n\n${winner.name}'s rating will decrease by ${match.delta}, and ${loser.name}'s rating will increase by ${match.delta}. The match will be removed from history.`))return;
- const previousState=JSON.parse(JSON.stringify(state));
- winner.rating-=Number(match.delta);
- loser.rating+=Number(match.delta);
- state.matches.splice(index,1);
- render();
- try{
-   if(cloud)await syncCloud();
-   alert('Match successfully undone. Ratings, leaderboard and match history have been updated.');
- }catch(error){
-   state=previousState;render();
-   alert('Could not sync the undo to the shared league. The change has been rolled back on this device. Please check your connection and try again.\n\n'+error.message);
- }
+
+const configured =
+  SUPABASE_URL.startsWith("https://") &&
+  !SUPABASE_URL.includes("PASTE_") &&
+  !SUPABASE_ANON_KEY.includes("PASTE_");
+
+let supabaseClient = null;
+
+if (configured) {
+  supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
+} else {
+  showMessage("Setup needed: add your Supabase Project URL and publishable (or anon) key in the code.");
 }
-function addSet(a='',b=''){let d=document.createElement('div');d.className='grid setrow';d.style.marginBottom='8px';d.innerHTML=`<div class="field"><label class="scoreALabel">Player 1 points</label><input class="sa" type="number" min="0" max="99" value="${a}" placeholder="11"></div><div class="field"><label class="scoreBLabel">Player 2 points</label><input class="sb" type="number" min="0" max="99" value="${b}" placeholder="8"></div>`;$('sets').appendChild(d)}
-function updateFormatUI(){
- const pointsMode=$('format').value.startsWith('points-'),target=pointsMode?+$('format').value.split('-')[1]:11;
- $('addSet').classList.toggle('hidden',pointsMode);
- $('scoreNotice').textContent=pointsMode?`Enter the final points. The first player to reach ${target} wins immediately; ${target}–${target-1} is a valid win.`:'Enter each set score from Player 1’s perspective. The first player to reach 11 points wins that set immediately; 11–10 is valid. The match ends as soon as a player wins the required number of sets.';
- $('sets').innerHTML='';addSet();
- const row=$('sets').querySelector('.setrow');
- if(pointsMode){row.querySelector('.scoreALabel').textContent='Player 1 final points';row.querySelector('.scoreBLabel').textContent='Player 2 final points';row.querySelector('.sa').placeholder=String(target);row.querySelector('.sb').placeholder=String(target-1);}
+
+async function getSession() {
+  if (!supabaseClient) return;
+  const { data, error } = await supabaseClient.auth.getSession();
+  if (error) return showMessage(error.message);
+  updateScreen(data.session);
 }
-function expected(ra,rb){return 1/(1+Math.pow(10,(rb-ra)/400))}
-function eloDelta(winnerRating,loserRating,k,mult){return Math.round(k*(1-expected(winnerRating,loserRating))*mult)}
-function validateSets(){
- const format=$('format').value,rows=[...document.querySelectorAll('.setrow')];
- if(format.startsWith('points-')){
-   const target=+format.split('-')[1],r=rows[0],xv=r?.querySelector('.sa').value,yv=r?.querySelector('.sb').value;
-   if(xv===''||yv==='')throw Error('Enter both players’ final point scores.');
-   const x=+xv,y=+yv;
-   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0)throw Error('Enter valid non-negative whole-number scores.');
-   if((x===target&&y<target)||(y===target&&x<target)){
-     return {mode:'points',a:x,b:y,target,score:x+'–'+y};
-   }
-   throw Error(`The first player to reach ${target} points wins immediately. Enter a final score where one player has exactly ${target} and the other has fewer points.`);
- }
- let a=0,b=0,score=[];
- for(let r of rows){
-   let xv=r.querySelector('.sa').value,yv=r.querySelector('.sb').value;
-   if(xv===''&&yv==='')continue;
-   if(xv===''||yv==='')throw Error('Complete both scores for every set entered.');
-   let x=+xv,y=+yv;
-   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0)throw Error('Enter valid non-negative whole-number set scores.');
-   if(!((x===11&&y<11)||(y===11&&x<11)))throw Error('A set ends immediately when a player reaches 11. Valid examples: 11–0, 11–9 or 11–10.');
-   if(x>y)a++;else b++;
-   score.push(x+'–'+y);
- }
- let need=+format;
- if(!score.length)throw Error('Enter at least one set score.');
- if(a!==need&&b!==need)throw Error(`The match is incomplete. One player must win ${need} sets.`);
- if(a>need||b>need)throw Error('Remove sets after the match was already decided.');
- return {mode:'sets',a,b,score:score.join(', '),need};
+
+function updateScreen(session) {
+  document.getElementById("authSection").classList.toggle("hidden", !!session);
+  document.getElementById("dashboard").classList.toggle("hidden", !session);
+
+  if (session) {
+    document.getElementById("userEmail").textContent =
+      session.user.email || "Signed in";
+    loadLeagues();
+  }
 }
-$('format').addEventListener('change',updateFormatUI);
-$('addSet').onclick=()=>{if(!$('format').value.startsWith('points-')&&document.querySelectorAll('.setrow').length<7)addSet()};
-$('saveMatch').onclick=async()=>{
- $('matchError').textContent='';if(!isAdmin){$('matchError').textContent='Only the administrator can record matches.';return;}
- try{
- let aid=$('playerA').value,bid=$('playerB').value;if(!aid||!bid||aid===bid)throw Error('Choose two different players.');
- let a=state.players.find(p=>p.id===aid),b=state.players.find(p=>p.id===bid);if(!a||!b)throw Error('Add both players first.');
- let result=validateSets(),aWon=result.a>result.b,winner=aWon?a:b,loser=aWon?b:a;
- let mult=1;
- if(result.mode==='sets'){
-   let margin=Math.abs(result.a-result.b),setsTotal=result.a+result.b;
-   mult=Math.min(1.25,1+0.08*(margin/setsTotal));
- }
- let k=+$('kfactor').value,delta=eloDelta(winner.rating,loser.rating,k,mult);
- winner.rating+=delta;loser.rating-=delta;
- let m={id:crypto.randomUUID(),a:aid,b:bid,aName:a.name,bName:b.name,mode:result.mode,setsA:result.mode==='sets'?result.a:0,setsB:result.mode==='sets'?result.b:0,scoreA:result.mode==='points'?result.a:null,scoreB:result.mode==='points'?result.b:null,target:result.mode==='points'?result.target:null,score:result.score,winner:winner.id,delta,date:new Date().toISOString()};
- state.matches.push(m);render();if(cloud)await syncCloud();updateFormatUI();alert(`Match saved! ${winner.name} wins. ${winner.name} +${delta}, ${loser.name} −${delta}.`);document.querySelector('[data-tab="dashboard"]').click();
- }catch(e){$('matchError').textContent=e.message}
-};
-$('addPlayer').onclick=async()=>{if(!isAdmin){$('playerError').textContent='Only the administrator can add players.';return;}let name=$('newName').value.trim(),rating=+$('newRating').value;if(!name){$('playerError').textContent='Enter a player name.';return}if(state.players.some(p=>p.name.toLowerCase()===name.toLowerCase())){$('playerError').textContent='That player name already exists.';return}if(!Number.isFinite(rating)||rating<100||rating>3000){$('playerError').textContent='Choose a starting rating from 100 to 3000.';return}state.players.push({id:crypto.randomUUID(),name,rating});$('newName').value='';$('playerError').textContent='Player added.';render();if(cloud)await syncCloud()};
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.classList.contains('admin-only')&&!isAdmin)return;document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');['dashboard','matches','players','history','settings'].forEach(t=>$(t).classList.toggle('hidden',t!==b.dataset.tab));});
-$('exportData').onclick=()=>{if(!isAdmin){alert('Admin access required.');return;}let blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='table-tennis-league-backup.json';a.click();URL.revokeObjectURL(a.href)};
-$('importData').onchange=async e=>{if(!isAdmin){alert('Admin access required.');return;}try{let f=e.target.files[0],d=JSON.parse(await f.text());if(!Array.isArray(d.players)||!Array.isArray(d.matches))throw Error();state=d;render();if(cloud)await syncCloud();alert('Backup imported.')}catch{alert('That backup file is not valid.')}};
-async function syncCloud(){
- if(!cloud)return;
- if(!isAdmin)throw Error('Only the administrator account is allowed to change league data.');
- let {error}=await cloud.from('league_state').upsert({league_code:league,payload:state,updated_at:new Date().toISOString()},{onConflict:'league_code'});
- if(error)throw error;
+
+async function signUp() {
+  if (!supabaseClient) return;
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+
+  if (!email || password.length < 6) {
+    return showMessage("Enter a valid email and a password of at least 6 characters.");
+  }
+
+  const { data, error } = await supabaseClient.auth.signUp({
+    email, password
+  });
+
+  if (error) return showMessage(error.message);
+
+  if (data.session) {
+    showMessage("Account created successfully!");
+    updateScreen(data.session);
+  } else {
+    showMessage("Account created. Check your email to confirm your account, then log in.");
+  }
 }
-function saveConfig(){let config={url:$('supabaseUrl').value.trim(),key:$('supabaseKey').value.trim(),code:$('leagueCode').value.trim().toUpperCase(),adminId:$('adminUserId').value.trim()};if(!config.url||!config.key||!config.code||!config.adminId)throw Error('Enter project URL, public key, league code and admin user ID.');localStorage.setItem('ttCloudConfig',JSON.stringify(config));return config;}
-async function connectCloud(){
- let c=saveConfig();if(!window.supabase)throw Error('Cloud library did not load. Check your internet connection.');
- if(authSubscription){authSubscription.unsubscribe();authSubscription=null;}
- cloud=window.supabase.createClient(c.url,c.key);league=c.code;adminUserId=c.adminId;loadLocal();
- const {data:sessionData}=await cloud.auth.getSession();setRole(sessionData?.session?.user?.id===adminUserId);
- const {data,error}=await cloud.from('league_state').select('payload').eq('league_code',league).maybeSingle();if(error)throw error;
- if(data?.payload){state=data.payload;render();}else if(isAdmin){await syncCloud();}else{$('cloudStatus').textContent='This league has not been initialized yet. Ask the administrator to open the app and connect.';}
- const {data:sub}=cloud.auth.onAuthStateChange((_event,session)=>{setRole(session?.user?.id===adminUserId);});authSubscription=sub.subscription;
- if(window.ttLeagueRefresh)clearInterval(window.ttLeagueRefresh);window.ttLeagueRefresh=setInterval(async()=>{if(!cloud)return;const {data,error}=await cloud.from('league_state').select('payload').eq('league_code',league).maybeSingle();if(!error&&data?.payload){state=data.payload;render();}},10000);
- $('cloudStatus').textContent='Connected to league '+league+'. '+(isAdmin?'Administrator mode.':'Read-only viewer mode.');$('cloudNotice').textContent='Shared league connected: '+league+'. Changes made by the administrator will appear here automatically.';
+
+async function logIn() {
+  if (!supabaseClient) return;
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+
+  const { data, error } = await supabaseClient.auth.signInWithPassword({
+    email, password
+  });
+
+  if (error) return showMessage(error.message);
+
+  showMessage("Logged in successfully.");
+  updateScreen(data.session);
 }
-$('connectCloud').onclick=async()=>{try{await connectCloud();}catch(e){$('cloudStatus').textContent='Could not connect: '+e.message;}};
-$('adminLogin').onclick=async()=>{try{if(!cloud)await connectCloud();if(!cloud)throw Error('Connect to the league first.');let email=$('adminEmail').value.trim(),password=$('adminPassword').value;if(!email||!password)throw Error('Enter your administrator email and password.');let {data,error}=await cloud.auth.signInWithPassword({email,password});if(error)throw error;if(data.user.id!==adminUserId){await cloud.auth.signOut();setRole(false);throw Error('This account is not the configured league administrator.');}setRole(true);const {data:existing,error:readErr}=await cloud.from('league_state').select('payload').eq('league_code',league).maybeSingle();if(readErr)throw readErr;if(!existing?.payload){await syncCloud();}else{state=existing.payload;render();}$('authStatus').textContent='Logged in as administrator.';$('cloudStatus').textContent='Administrator login successful.';}catch(e){$('authStatus').textContent='Login failed: '+e.message;}};
-$('adminLogout').onclick=async()=>{if(cloud)await cloud.auth.signOut();setRole(false);$('authStatus').textContent='Logged out. Viewer access only.';};
-$('disconnectCloud').onclick=()=>{if(cloud)cloud.auth.signOut();cloud=null;league='LOCAL';adminUserId='';setRole(false);loadLocal();render();$('cloudStatus').textContent='Disconnected from shared league.';$('cloudNotice').textContent='Not connected. Connect to the shared league to view current ratings.';};
-async function boot(){let c;try{c=JSON.parse(localStorage.getItem('ttCloudConfig'))}catch{}if(c){$('supabaseUrl').value=c.url||'';$('supabaseKey').value=c.key||'';$('leagueCode').value=c.code||'';$('adminUserId').value=c.adminId||'';try{await connectCloud();}catch(e){$('cloudStatus').textContent='Saved setup needs attention: '+e.message;}}else{loadLocal();render();setRole(false);}updateFormatUI();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});}
-boot();
-</script></body></html>
+
+async function logOut() {
+  if (!supabaseClient) return;
+  const { error } = await supabaseClient.auth.signOut();
+  if (error) return showMessage(error.message);
+  updateScreen(null);
+  showMessage("You have logged out.");
+}
+
+async function createLeague() {
+  if (!supabaseClient) return;
+
+  const name = document.getElementById("leagueName").value.trim();
+  const description = document.getElementById("leagueDescription").value.trim();
+
+  if (!name) return showMessage("Please enter a league name.");
+
+  const { data: userData, error: userError } =
+    await supabaseClient.auth.getUser();
+
+  if (userError || !userData.user) {
+    return showMessage("Please log in again.");
+  }
+
+  const slug = name.toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") + "-" + crypto.randomUUID().slice(0, 8);
+
+  const { error } = await supabaseClient
+    .from("leagues")
+    .insert({
+      name,
+      slug,
+      description,
+      owner_user_id: userData.user.id,
+      visibility: "private",
+      editing_enabled: true
+    });
+
+  if (error) return showMessage("Could not create league: " + error.message);
+
+  document.getElementById("leagueName").value = "";
+  document.getElementById("leagueDescription").value = "";
+  showMessage("League created successfully!");
+  loadLeagues();
+}
+
+async function loadLeagues() {
+  if (!supabaseClient) return;
+
+  const list = document.getElementById("leagueList");
+  list.textContent = "Loading...";
+
+  const { data, error } = await supabaseClient
+    .from("leagues")
+    .select("id,name,description,visibility,created_at")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    list.textContent = "Could not load leagues: " + error.message;
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    list.textContent = "You have not created or joined any leagues yet.";
+    return;
+  }
+
+  list.replaceChildren();
+
+  data.forEach(league => {
+    const item = document.createElement("div");
+    item.className = "league";
+
+    const heading = document.createElement("h3");
+    heading.textContent = league.name;
+
+    const description = document.createElement("p");
+    description.textContent = league.description || "No description";
+
+    const visibility = document.createElement("p");
+    visibility.className = "small";
+    visibility.textContent = "Visibility: " + league.visibility;
+
+    item.append(heading, description, visibility);
+    list.appendChild(item);
+  });
+}
+
+document.getElementById("signupBtn").addEventListener("click", signUp);
+document.getElementById("loginBtn").addEventListener("click", logIn);
+document.getElementById("logoutBtn").addEventListener("click", logOut);
+document.getElementById("createLeagueBtn").addEventListener("click", createLeague);
+document.getElementById("refreshBtn").addEventListener("click", loadLeagues);
+
+if (supabaseClient) {
+  supabaseClient.auth.onAuthStateChange((_event, session) => {
+    updateScreen(session);
+  });
+  getSession();
+}
+</script>
+</body>
+</html>
