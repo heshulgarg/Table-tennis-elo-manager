@@ -3,247 +3,649 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Global Table Tennis League</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
+:root{--navy:#102a43;--blue:#176b87;--bg:#f1f5f9;--white:#fff;--muted:#64748b;--red:#b91c1c}
 *{box-sizing:border-box}
-body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#172554}
-header{background:#102a43;color:white;padding:22px;text-align:center}
-main{max-width:850px;margin:30px auto;padding:16px}
-.card{background:white;padding:22px;border-radius:12px;margin-bottom:18px;box-shadow:0 3px 12px #00000010}
-input,textarea,button{width:100%;padding:12px;margin:7px 0;border:1px solid #cbd5e1;border-radius:7px;font-size:15px}
-button{background:#176b87;color:white;border:0;font-weight:bold;cursor:pointer}
-button:hover{background:#12566e}
-.secondary{background:#475569}
-.hidden{display:none}
-.league{padding:14px;border:1px solid #dbeafe;border-radius:8px;margin:10px 0}
-.small{color:#64748b;font-size:13px}
-#message{white-space:pre-wrap;margin:10px 0;color:#b45309}
+body{margin:0;background:var(--bg);color:#172554;font-family:Arial,sans-serif}
+header{background:var(--navy);color:white;padding:20px;text-align:center}
+header h1{margin:0 0 7px}
+main{max-width:1050px;margin:25px auto;padding:0 14px}
+.card{background:white;padding:20px;border-radius:12px;margin-bottom:17px;box-shadow:0 3px 12px #0000000d}
+input,select,textarea{width:100%;padding:12px;margin:7px 0;border:1px solid #cbd5e1;border-radius:7px;font-size:15px;background:white}
+button{padding:11px 15px;border:0;border-radius:7px;background:var(--blue);color:white;font-weight:bold;cursor:pointer;margin:5px 3px 5px 0}
+button.secondary{background:#475569}
+button.danger{background:var(--red)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.hidden{display:none!important}
+.muted{color:var(--muted);font-size:13px}
+.msg{padding:10px;border-radius:7px;margin:10px 0;white-space:pre-wrap}
+.msg.error{background:#fee2e2;color:#991b1b}
+.msg.ok{background:#dcfce7;color:#166534}
+.item{border:1px solid #dbeafe;border-radius:9px;padding:14px;margin:10px 0}
+.item h3{margin:0 0 7px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.row button{flex:1}
+nav{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:15px}
+nav button{flex:1;min-width:100px}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+th,td{text-align:left;padding:10px;border-bottom:1px solid #e2e8f0}
+th{background:#f8fafc}
+.scroll{overflow-x:auto}
+small{color:var(--muted)}
 </style>
 </head>
 <body>
 <header>
 <h1>🏓 Global Table Tennis League</h1>
-<p>Create leagues. Invite players. Compete worldwide.</p>
+<p>Build leagues. Compete. Climb the rankings.</p>
 </header>
 
 <main>
 <div id="message"></div>
 
-<section id="authSection" class="card">
+<section id="auth" class="card">
 <h2>Welcome</h2>
-<p class="small">Sign in or create your account to continue.</p>
+<p class="muted">Sign in or create an account.</p>
 <input id="email" type="email" placeholder="Email address">
-<input id="password" type="password" placeholder="Password">
-<button id="signupBtn">Create account</button>
-<button id="loginBtn" class="secondary">Log in</button>
+<input id="password" type="password" placeholder="Password (minimum 6 characters)">
+<div class="row">
+<button id="signup">Create account</button>
+<button id="login" class="secondary">Log in</button>
+</div>
 </section>
 
-<section id="dashboard" class="hidden">
-<div class="card">
-<h2>Your account</h2>
-<p id="userEmail"></p>
-<button id="logoutBtn" class="secondary">Log out</button>
+<section id="app" class="hidden">
+<div class="card row">
+<div style="flex:1">
+<strong id="accountEmail"></strong>
+<p class="muted">Global Table Tennis League</p>
+</div>
+<button id="logout" class="secondary">Log out</button>
 </div>
 
+<section id="home">
 <div class="card">
-<h2>Create a new league</h2>
-<input id="leagueName" placeholder="League name">
-<textarea id="leagueDescription" placeholder="Description (optional)" rows="3"></textarea>
-<button id="createLeagueBtn">Create league</button>
-<p class="small">New leagues are private by default.</p>
+<h2>Create a league</h2>
+<input id="newLeagueName" maxlength="80" placeholder="League name">
+<textarea id="newLeagueDescription" placeholder="Description (optional)" rows="2"></textarea>
+<label>Visibility</label>
+<select id="newLeagueVisibility">
+<option value="private">Private</option>
+<option value="discoverable">Discoverable</option>
+<option value="public">Public</option>
+</select>
+<button id="createLeague">Create league</button>
+<p class="muted">Your league is created with you as its owner. Public visibility requires suitable database policies to work for non-members.</p>
 </div>
 
 <div class="card">
 <h2>Your leagues</h2>
-<div id="leagueList">Loading leagues...</div>
-<button id="refreshBtn" class="secondary">Refresh leagues</button>
+<div id="leagueList">Loading...</div>
+<button id="refreshLeagues" class="secondary">Refresh</button>
 </div>
+</section>
+
+<section id="leaguePage" class="hidden">
+<div class="card">
+<button id="backHome" class="secondary">← My leagues</button>
+<h2 id="leagueTitle"></h2>
+<p id="leagueDescription" class="muted"></p>
+<div class="grid">
+<div>
+<label>League visibility</label>
+<select id="leagueVisibility">
+<option value="private">Private</option>
+<option value="discoverable">Discoverable</option>
+<option value="public">Public</option>
+</select>
+</div>
+<div>
+<label>Member editing permission</label>
+<select id="editingEnabled">
+<option value="false">Owners and admins only</option>
+<option value="true">Allow members to edit</option>
+</select>
+</div>
+</div>
+<button id="saveLeague">Save league settings</button>
+</div>
+
+<nav>
+<button data-tab="players">Players</button>
+<button data-tab="matches">Record match</button>
+<button data-tab="history">Match history</button>
+<button data-tab="formats">Match formats</button>
+<button data-tab="members">Members</button>
+</nav>
+
+<section id="tab-players">
+<div class="card">
+<h2>Add player</h2>
+<input id="playerName" maxlength="60" placeholder="Player name">
+<button id="addPlayer">Add player</button>
+</div>
+<div class="card">
+<h2>Leaderboard</h2>
+<p class="muted">Rankings are based on Elo ratings. New players start at 1000.</p>
+<div id="playersList">Loading players...</div>
+</div>
+</section>
+
+<section id="tab-matches" class="hidden">
+<div class="card">
+<h2>Record a match</h2>
+<label>Player A</label>
+<select id="playerA"></select>
+<label>Player B</label>
+<select id="playerB"></select>
+<label>Match format</label>
+<select id="matchType"></select>
+<label>Winner</label>
+<select id="winner"></select>
+<label>Score details</label>
+<input id="scoreText" placeholder="Example: 11-8, 9-11, 11-7">
+<p class="muted">Enter the score in a readable format. The selected winner determines the Elo result.</p>
+<button id="saveMatch">Save match result</button>
+</div>
+</section>
+
+<section id="tab-history" class="hidden">
+<div class="card">
+<h2>Match history</h2>
+<div id="historyList">Loading history...</div>
+</div>
+</section>
+
+<section id="tab-formats" class="hidden">
+<div class="card">
+<h2>Available match formats</h2>
+<div id="formatsList">Loading formats...</div>
+</div>
+<div class="card">
+<h2>Create custom format</h2>
+<input id="formatName" placeholder="Format name">
+<textarea id="formatDescription" placeholder="Description (optional)" rows="2"></textarea>
+<label>Format type</label>
+<select id="formatKind">
+<option value="sets">Best of sets</option>
+<option value="points">First to points</option>
+</select>
+<div id="setsFields">
+<label>Best of how many sets?</label>
+<select id="bestOf">
+<option value="3">3</option>
+<option value="5">5</option>
+<option value="7">7</option>
+</select>
+</div>
+<div id="pointsFields" class="hidden">
+<label>Points target</label>
+<input id="pointsTarget" type="number" min="1" max="100" value="7">
+</div>
+<label>Points needed to win each game</label>
+<input id="pointsToWin" type="number" min="1" max="100" value="11">
+<label>Win by how many points? (0 means no margin required)</label>
+<input id="winBy" type="number" min="0" max="20" value="2">
+<button id="addFormat">Create custom format</button>
+</div>
+</section>
+
+<section id="tab-members" class="hidden">
+<div class="card">
+<h2>League members</h2>
+<div id="membersList">Loading members...</div>
+<p class="muted">Your current database allows members to view membership. Adding, removing and promoting members requires secure backend functions that are not included in the supplied SQL.</p>
+</div>
+</section>
+</section>
 </section>
 </main>
 
 <script>
+/* ADD YOUR EXISTING SUPABASE VALUES BELOW */
 const SUPABASE_URL = "https://gdmnqpdtsarbvlyafsua.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_MEnSU1HyxpLR3ODjXPOJkg_RLOpVPRK";
 
-const message = document.getElementById("message");
-
-function showMessage(text) {
-  message.textContent = text;
-}
-
-const configured =
+const $ = id => document.getElementById(id);
+const clientReady =
   SUPABASE_URL.startsWith("https://") &&
+  SUPABASE_URL.endsWith(".supabase.co") &&
   !SUPABASE_URL.includes("PASTE_") &&
   !SUPABASE_ANON_KEY.includes("PASTE_");
 
-let supabaseClient = null;
+const db = clientReady
+  ? window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY)
+  : null;
 
-if (configured) {
-  supabaseClient = window.supabase.createClient(
-    SUPABASE_URL,
-    SUPABASE_ANON_KEY
-  );
-} else {
-  showMessage("Setup needed: add your Supabase Project URL and publishable (or anon) key in the code.");
+let currentUser = null;
+let currentLeague = null;
+let players = [];
+let formats = [];
+let members = [];
+let matches = [];
+let activeTab = "players";
+
+function message(text,type="ok"){
+  $("message").textContent = text;
+  $("message").className = "msg " + (type==="error"?"error":"ok");
+  window.scrollTo({top:0,behavior:"smooth"});
 }
-
-async function getSession() {
-  if (!supabaseClient) return;
-  const { data, error } = await supabaseClient.auth.getSession();
-  if (error) return showMessage(error.message);
-  updateScreen(data.session);
+function clearMessage(){
+  $("message").textContent="";
+  $("message").className="";
 }
-
-function updateScreen(session) {
-  document.getElementById("authSection").classList.toggle("hidden", !!session);
-  document.getElementById("dashboard").classList.toggle("hidden", !session);
-
-  if (session) {
-    document.getElementById("userEmail").textContent =
-      session.user.email || "Signed in";
+function escapeText(value){
+  return String(value??"");
+}
+function showApp(isLoggedIn){
+  $("auth").classList.toggle("hidden",isLoggedIn);
+  $("app").classList.toggle("hidden",!isLoggedIn);
+  $("home").classList.remove("hidden");
+  $("leaguePage").classList.add("hidden");
+}
+function showTab(name){
+  activeTab=name;
+  ["players","matches","history","formats","members"].forEach(t=>{
+    $("tab-"+t).classList.toggle("hidden",t!==name);
+  });
+  if(name==="players") loadPlayers();
+  if(name==="matches") loadMatchForm();
+  if(name==="history") loadMatches();
+  if(name==="formats") loadFormats();
+  if(name==="members") loadMembers();
+}
+async function checkSession(){
+  if(!db){
+    message("Please insert your Supabase Project URL and publishable key in the code.","error");
+    return;
+  }
+  const {data,error}=await db.auth.getSession();
+  if(error) return message(error.message,"error");
+  setUser(data.session?.user||null);
+}
+function setUser(user){
+  currentUser=user;
+  showApp(!!user);
+  if(user){
+    $("accountEmail").textContent=user.email||"Signed in";
     loadLeagues();
+  }else{
+    currentLeague=null;
   }
 }
-
-async function signUp() {
-  if (!supabaseClient) return;
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
-
-  if (!email || password.length < 6) {
-    return showMessage("Enter a valid email and a password of at least 6 characters.");
-  }
-
-  const { data, error } = await supabaseClient.auth.signUp({
-    email, password
+async function signUp(){
+  const email=$("email").value.trim();
+  const password=$("password").value;
+  if(!email||password.length<6)return message("Enter an email and password of at least 6 characters.","error");
+  const {data,error}=await db.auth.signUp({email,password});
+  if(error)return message(error.message,"error");
+  if(data.session)setUser(data.session.user);
+  message("Account created. Check your email if confirmation is required.");
+}
+async function logIn(){
+  const email=$("email").value.trim();
+  const password=$("password").value;
+  const {data,error}=await db.auth.signInWithPassword({email,password});
+  if(error)return message(error.message,"error");
+  setUser(data.user);
+  message("Logged in successfully.");
+}
+async function logOut(){
+  const {error}=await db.auth.signOut();
+  if(error)return message(error.message,"error");
+  setUser(null);
+  message("Logged out.");
+}
+function makeSlug(name){
+  return name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")
+    +"-"+crypto.randomUUID().slice(0,8);
+}
+async function createLeague(){
+  const name=$("newLeagueName").value.trim();
+  const description=$("newLeagueDescription").value.trim();
+  const visibility=$("newLeagueVisibility").value;
+  if(name.length<2)return message("League name must contain at least 2 characters.","error");
+  const {error}=await db.from("leagues").insert({
+    name,description,slug:makeSlug(name),
+    owner_user_id:currentUser.id,
+    visibility,editing_enabled:false
   });
-
-  if (error) return showMessage(error.message);
-
-  if (data.session) {
-    showMessage("Account created successfully!");
-    updateScreen(data.session);
-  } else {
-    showMessage("Account created. Check your email to confirm your account, then log in.");
-  }
-}
-
-async function logIn() {
-  if (!supabaseClient) return;
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
-
-  const { data, error } = await supabaseClient.auth.signInWithPassword({
-    email, password
-  });
-
-  if (error) return showMessage(error.message);
-
-  showMessage("Logged in successfully.");
-  updateScreen(data.session);
-}
-
-async function logOut() {
-  if (!supabaseClient) return;
-  const { error } = await supabaseClient.auth.signOut();
-  if (error) return showMessage(error.message);
-  updateScreen(null);
-  showMessage("You have logged out.");
-}
-
-async function createLeague() {
-  if (!supabaseClient) return;
-
-  const name = document.getElementById("leagueName").value.trim();
-  const description = document.getElementById("leagueDescription").value.trim();
-
-  if (!name) return showMessage("Please enter a league name.");
-
-  const { data: userData, error: userError } =
-    await supabaseClient.auth.getUser();
-
-  if (userError || !userData.user) {
-    return showMessage("Please log in again.");
-  }
-
-  const slug = name.toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "") + "-" + crypto.randomUUID().slice(0, 8);
-
-  const { error } = await supabaseClient
-    .from("leagues")
-    .insert({
-      name,
-      slug,
-      description,
-      owner_user_id: userData.user.id,
-      visibility: "private",
-      editing_enabled: true
-    });
-
-  if (error) return showMessage("Could not create league: " + error.message);
-
-  document.getElementById("leagueName").value = "";
-  document.getElementById("leagueDescription").value = "";
-  showMessage("League created successfully!");
+  if(error)return message(error.message,"error");
+  $("newLeagueName").value="";
+  $("newLeagueDescription").value="";
+  message("League created successfully. Standard match formats and owner membership are added by your database trigger.");
   loadLeagues();
 }
-
-async function loadLeagues() {
-  if (!supabaseClient) return;
-
-  const list = document.getElementById("leagueList");
-  list.textContent = "Loading...";
-
-  const { data, error } = await supabaseClient
-    .from("leagues")
-    .select("id,name,description,visibility,created_at")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    list.textContent = "Could not load leagues: " + error.message;
+async function loadLeagues(){
+  $("leagueList").textContent="Loading...";
+  const {data,error}=await db.from("leagues")
+    .select("id,name,description,visibility,editing_enabled,created_at")
+    .order("created_at",{ascending:false});
+  if(error){
+    $("leagueList").textContent=error.message;
     return;
   }
-
-  if (!data || data.length === 0) {
-    list.textContent = "You have not created or joined any leagues yet.";
+  $("leagueList").replaceChildren();
+  if(!data.length){
+    $("leagueList").textContent="No leagues yet. Create your first league.";
     return;
   }
+  data.forEach(league=>{
+    const item=document.createElement("div");
+    item.className="item";
+    const title=document.createElement("h3");
+    title.textContent=league.name;
+    const desc=document.createElement("p");
+    desc.textContent=league.description||"No description";
+    const meta=document.createElement("p");
+    meta.className="muted";
+    meta.textContent="Visibility: "+league.visibility;
+    const open=document.createElement("button");
+    open.textContent="Open league";
+    open.onclick=()=>openLeague(league);
+    item.append(title,desc,meta,open);
+    $("leagueList").append(item);
+  });
+}
+async function openLeague(league){
+  currentLeague=league;
+  $("leagueTitle").textContent=league.name;
+  $("leagueDescription").textContent=league.description||"";
+  $("leagueVisibility").value=league.visibility;
+  $("editingEnabled").value=String(league.editing_enabled);
+  $("home").classList.add("hidden");
+  $("leaguePage").classList.remove("hidden");
+  showTab("players");
+}
+async function saveLeague(){
+  if(!currentLeague)return;
+  const visibility=$("leagueVisibility").value;
+  const editing_enabled=$("editingEnabled").value==="true";
+  const {error}=await db.from("leagues").update({visibility,editing_enabled})
+    .eq("id",currentLeague.id);
+  if(error)return message(error.message,"error");
+  currentLeague.visibility=visibility;
+  currentLeague.editing_enabled=editing_enabled;
+  message("League settings saved.");
+}
+async function loadPlayers(){
+  if(!currentLeague)return;
+  $("playersList").textContent="Loading...";
+  const {data,error}=await db.from("players")
+    .select("id,name,rating,active")
+    .eq("league_id",currentLeague.id)
+    .eq("active",true)
+    .order("rating",{ascending:false});
+  if(error)return $("playersList").textContent=error.message;
+  players=data||[];
+  renderPlayers();
+  fillPlayerSelects();
+}
+function renderPlayers(){
+  const root=$("playersList");
+  root.replaceChildren();
+  if(!players.length){
+    root.textContent="No players yet. Add your first player.";
+    return;
+  }
+  const table=document.createElement("table");
+  const head=document.createElement("tr");
+  ["Rank","Player","Rating","Action"].forEach(x=>{
+    const th=document.createElement("th");th.textContent=x;head.append(th);
+  });
+  table.append(head);
+  players.forEach((p,i)=>{
+    const tr=document.createElement("tr");
+    [String(i+1),p.name,String(Math.round(Number(p.rating)))].forEach(x=>{
+      const td=document.createElement("td");td.textContent=x;tr.append(td);
+    });
+    const td=document.createElement("td");
+    const edit=document.createElement("button");
+    edit.textContent="Rename";
+    edit.onclick=()=>renamePlayer(p);
+    const remove=document.createElement("button");
+    remove.textContent="Remove";
+    remove.className="danger";
+    remove.onclick=()=>removePlayer(p);
+    td.append(edit,remove);tr.append(td);table.append(tr);
+  });
+  const wrapper=document.createElement("div");wrapper.className="scroll";wrapper.append(table);root.append(wrapper);
+}
+async function addPlayer(){
+  const name=$("playerName").value.trim();
+  if(!name)return message("Enter a player name.","error");
+  const {error}=await db.from("players").insert({
+    league_id:currentLeague.id,name,rating:1000,active:true
+  });
+  if(error)return message(error.message,"error");
+  $("playerName").value="";
+  message("Player added.");
+  loadPlayers();
+}
+async function renamePlayer(p){
+  const name=prompt("Enter the new player name:",p.name);
+  if(name===null)return;
+  if(!name.trim())return message("Player name cannot be empty.","error");
+  const {error}=await db.from("players").update({name:name.trim()})
+    .eq("id",p.id).eq("league_id",currentLeague.id);
+  if(error)return message(error.message,"error");
+  message("Player updated.");
+  loadPlayers();
+}
+async function removePlayer(p){
+  if(!confirm("Remove "+p.name+"? Existing matches may prevent deletion."))return;
+  const {error}=await db.from("players").delete()
+    .eq("id",p.id).eq("league_id",currentLeague.id);
+  if(error)return message("Could not remove player. They may already have match records. You can instead rename or deactivate them using a future archive feature. "+error.message,"error");
+  message("Player removed.");
+  loadPlayers();
+}
+function fillPlayerSelects(){
+  ["playerA","playerB","winner"].forEach(id=>{
+    const select=$(id);select.replaceChildren();
+    const empty=document.createElement("option");
+    empty.value="";empty.textContent="Select player";select.append(empty);
+    players.forEach(p=>{
+      const option=document.createElement("option");
+      option.value=p.id;option.textContent=p.name;select.append(option);
+    });
+  });
+}
+async function loadFormats(){
+  $("formatsList").textContent="Loading...";
+  const {data,error}=await db.from("match_types")
+    .select("id,name,description,config,is_custom")
+    .eq("league_id",currentLeague.id)
+    .order("created_at");
+  if(error)return $("formatsList").textContent=error.message;
+  formats=data||[];
+  const root=$("formatsList");root.replaceChildren();
+  if(!formats.length)root.textContent="No formats found.";
+  formats.forEach(f=>{
+    const item=document.createElement("div");item.className="item";
+    const h=document.createElement("h3");h.textContent=f.name;
+    const d=document.createElement("p");d.textContent=f.description||"";
+    const c=document.createElement("p");c.className="muted";
+    c.textContent=JSON.stringify(f.config);
+    item.append(h,d,c);root.append(item);
+  });
+  const select=$("matchType");select.replaceChildren();
+  formats.forEach(f=>{
+    const o=document.createElement("option");o.value=f.id;o.textContent=f.name;select.append(o);
+  });
+}
+async function addFormat(){
+  const name=$("formatName").value.trim();
+  const kind=$("formatKind").value;
+  if(name.length<2)return message("Format name must contain at least 2 characters.","error");
+  const winBy=Number($("winBy").value);
+  const points=Number($("pointsToWin").value);
+  if(!Number.isInteger(winBy)||winBy<0||!Number.isInteger(points)||points<1)
+    return message("Enter valid scoring rules.","error");
+  let config;
+  if(kind==="sets"){
+    config={kind:"sets",best_of:Number($("bestOf").value),points_to_win:points,win_by:winBy};
+  }else{
+    const target=Number($("pointsTarget").value);
+    if(!Number.isInteger(target)||target<1)return message("Enter a valid points target.","error");
+    config={kind:"points",target,win_by:winBy};
+  }
+  const {error}=await db.from("match_types").insert({
+    league_id:currentLeague.id,name,
+    description:$("formatDescription").value.trim(),
+    config,is_custom:true
+  });
+  if(error)return message(error.message,"error");
+  $("formatName").value="";
+  $("formatDescription").value="";
+  message("Custom format created.");
+  loadFormats();
+}
+function calculateElo(a,b,winnerId){
+  const ra=Number(a.rating),rb=Number(b.rating),k=32;
+  const expectedA=1/(1+Math.pow(10,(rb-ra)/400));
+  const expectedB=1-expectedA;
+  const scoreA=winnerId===a.id?1:0;
+  const scoreB=1-scoreA;
+  const newA=Math.round(ra+k*(scoreA-expectedA));
+  const newB=Math.round(rb+k*(scoreB-expectedB));
+  return {newA,newB,delta:newA-ra};
+}
+async function loadMatchForm(){
+  await loadPlayers();
+  await loadFormats();
+}
+async function saveMatch(){
+  const a=players.find(p=>p.id===$("playerA").value);
+  const b=players.find(p=>p.id===$("playerB").value);
+  const winnerId=$("winner").value;
+  const format=formats.find(f=>f.id===$("matchType").value);
+  const scoreText=$("scoreText").value.trim();
+  if(!a||!b||!format||!winnerId)return message("Select both players, a format and a winner.","error");
+  if(a.id===b.id)return message("A player cannot play against themselves.","error");
+  if(winnerId!==a.id&&winnerId!==b.id)return message("The winner must be one of the selected players.","error");
+  if(!scoreText)return message("Enter the match score.","error");
 
-  list.replaceChildren();
+  const result=calculateElo(a,b,winnerId);
+  const winnerName=winnerId===a.id?a.name:b.name;
+  const score={display:scoreText,format:format.name,winner:winnerName};
 
-  data.forEach(league => {
-    const item = document.createElement("div");
-    item.className = "league";
+  /*
+   * IMPORTANT:
+   * Your supplied SQL has no transactional match/Elo RPC.
+   * These operations are separate requests and cannot be guaranteed atomic.
+   */
+  const {data:authData,error:authError}=await db.auth.getUser();
+  if(authError||!authData.user)return message("Please log in again.","error");
 
-    const heading = document.createElement("h3");
-    heading.textContent = league.name;
+  const {error:insertError}=await db.from("matches").insert({
+    league_id:currentLeague.id,
+    player_a_id:a.id,
+    player_b_id:b.id,
+    winner_player_id:winnerId,
+    match_type_id:format.id,
+    score,
+    rating_delta:result.delta,
+    created_by:authData.user.id
+  });
+  if(insertError)return message("Match was not saved: "+insertError.message,"error");
 
-    const description = document.createElement("p");
-    description.textContent = league.description || "No description";
-
-    const visibility = document.createElement("p");
-    visibility.className = "small";
-    visibility.textContent = "Visibility: " + league.visibility;
-
-    item.append(heading, description, visibility);
-    list.appendChild(item);
+  const updateA=await db.from("players").update({rating:result.newA})
+    .eq("id",a.id).eq("league_id",currentLeague.id);
+  if(updateA.error){
+    message("The match was saved, but the rating update failed. Do not record this match again. Backend reconciliation is needed: "+updateA.error.message,"error");
+    return;
+  }
+  const updateB=await db.from("players").update({rating:result.newB})
+    .eq("id",b.id).eq("league_id",currentLeague.id);
+  if(updateB.error){
+    message("The match and first player's rating were saved, but the second rating update failed. Do not record this match again. Backend reconciliation is needed: "+updateB.error.message,"error");
+    return;
+  }
+  $("scoreText").value="";
+  message("Match saved. New ratings: "+a.name+" "+result.newA+", "+b.name+" "+result.newB+".");
+  await loadPlayers();
+}
+async function loadMatches(){
+  $("historyList").textContent="Loading...";
+  const {data,error}=await db.from("matches")
+    .select("id,player_a_id,player_b_id,winner_player_id,match_type_id,score,rating_delta,played_at")
+    .eq("league_id",currentLeague.id)
+    .order("played_at",{ascending:false});
+  if(error)return $("historyList").textContent=error.message;
+  matches=data||[];
+  const root=$("historyList");root.replaceChildren();
+  if(!matches.length){root.textContent="No matches recorded yet.";return;}
+  matches.forEach(m=>{
+    const a=players.find(p=>p.id===m.player_a_id);
+    const b=players.find(p=>p.id===m.player_b_id);
+    const winner=players.find(p=>p.id===m.winner_player_id);
+    const item=document.createElement("div");item.className="item";
+    const h=document.createElement("h3");
+    h.textContent=(a?.name||"Player A")+" vs "+(b?.name||"Player B");
+    const score=document.createElement("p");
+    score.textContent="Score: "+(m.score?.display||"Not supplied");
+    const win=document.createElement("p");
+    win.textContent="Winner: "+(m.score?.winner||winner?.name||"Unknown");
+    const date=document.createElement("p");date.className="muted";
+    date.textContent=new Date(m.played_at).toLocaleString();
+    item.append(h,score,win,date);root.append(item);
+  });
+}
+async function loadMembers(){
+  $("membersList").textContent="Loading...";
+  const {data,error}=await db.from("league_members")
+    .select("user_id,role,joined_at")
+    .eq("league_id",currentLeague.id);
+  if(error)return $("membersList").textContent=error.message;
+  members=data||[];
+  const root=$("membersList");root.replaceChildren();
+  if(!members.length){root.textContent="No members found.";return;}
+  members.forEach(m=>{
+    const item=document.createElement("div");item.className="item";
+    const name=document.createElement("strong");name.textContent=m.user_id===currentUser.id?"You":"Member";
+    const role=document.createElement("p");role.textContent="Role: "+m.role;
+    const date=document.createElement("p");date.className="muted";date.textContent="Joined: "+new Date(m.joined_at).toLocaleDateString();
+    item.append(name,role,date);root.append(item);
   });
 }
 
-document.getElementById("signupBtn").addEventListener("click", signUp);
-document.getElementById("loginBtn").addEventListener("click", logIn);
-document.getElementById("logoutBtn").addEventListener("click", logOut);
-document.getElementById("createLeagueBtn").addEventListener("click", createLeague);
-document.getElementById("refreshBtn").addEventListener("click", loadLeagues);
+$("signup").onclick=signUp;
+$("login").onclick=logIn;
+$("logout").onclick=logOut;
+$("createLeague").onclick=createLeague;
+$("refreshLeagues").onclick=loadLeagues;
+$("addPlayer").onclick=addPlayer;
+$("saveLeague").onclick=saveLeague;
+$("addFormat").onclick=addFormat;
+$("saveMatch").onclick=saveMatch;
+$("backHome").onclick=()=>{
+  currentLeague=null;
+  $("leaguePage").classList.add("hidden");
+  $("home").classList.remove("hidden");
+  loadLeagues();
+};
+document.querySelectorAll("nav button").forEach(btn=>{
+  btn.onclick=()=>showTab(btn.dataset.tab);
+});
+$("formatKind").onchange=()=>{
+  const sets=$("formatKind").value==="sets";
+  $("setsFields").classList.toggle("hidden",!sets);
+  $("pointsFields").classList.toggle("hidden",sets);
+};
 
-if (supabaseClient) {
-  supabaseClient.auth.onAuthStateChange((_event, session) => {
-    updateScreen(session);
+if(db){
+  db.auth.onAuthStateChange((_event,session)=>{
+    setUser(session?.user||null);
   });
-  getSession();
+  checkSession();
+}else{
+  showApp(false);
+  message("Setup required: add your Supabase Project URL and publishable key.","error");
 }
 </script>
 </body>
